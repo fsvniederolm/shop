@@ -180,7 +180,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_omPVDjNvHQ5SULxKhJQqUA_-rCJ0PL3
         <div><label>Telefon</label><input id="telefon" type="tel" placeholder="06136 ..." required></div>
         <div><label>Jahrgang</label><input id="jahrgang" placeholder="2017" required></div>
         <div><label>Mannschaft</label><select id="mannschaft" required>
-          <option>G-Jugend</option><option>F-Jugend</option><option>E-Jugend</option><option>D-Jugend</option><option>C-Jugend</option><option>B-Jugend</option><option>A-Jugend</option><option>Aktive</option>
+          <option>G-Jugend</option><option>F-Jugend</option><option>E-Jugend</option><option>D-Jugend</option><option>C-Jugend</option><option>B-Jugend</option><option>A-Jugend</option><option>Aktive</option><option>Fußballschule</option>
         </select></div>
       </div>
     </section>
@@ -220,7 +220,9 @@ async function loadCatalog(){
  const [products,categories]=await Promise.all(responses.map(r=>r.json()));const categoryRank=new Map(categories.map((c,i)=>[c.name,i]));products.sort((a,b)=>(categoryRank.get(a.rubrik)??999999)-(categoryRank.get(b.rubrik)??999999)||a.position-b.position||a.id.localeCompare(b.id));items=products.map(p=>({...p,child:Number(p.child),adult:Number(p.adult)}));rubriken=['Alle Artikel',...categories.map(c=>c.name)];renderProducts();renderRubriken();
  }catch(e){root.textContent='Artikel konnten nicht geladen werden. Bitte Seite neu laden.';console.error(e);}
 }
+let activeRubrik = "Alle Artikel";
 function filterRubrik(rubrik) {
+  activeRubrik = rubrik;
   document.querySelectorAll('#products .card').forEach(card => {
     card.hidden = rubrik !== 'Alle Artikel' && card.dataset.rubrik !== rubrik;
     card.style.display = card.hidden ? 'none' : '';
@@ -230,6 +232,7 @@ function filterRubrik(rubrik) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
+  syncSchoolFlock();
 }
 function renderRubriken() {
   const root = document.getElementById('categoryFilters');
@@ -260,7 +263,13 @@ function shoeCalc(v) {
 }
 const isFootballSchool = value => String(value||'').trim().toLowerCase().replace(/ß/g,'ss') === 'fussballschule';
 function flockAvailable(item,key){return key==='school_flock'?isFootballSchool(item.rubrik)&&item.school_flock!==false:!!item[key];}
-function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required'];}
+function schoolMember(){return isFootballSchool(document.getElementById('mannschaft')?.value);}
+function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required']&&(key!=='school_flock'||isFootballSchool(activeRubrik)||schoolMember());}
+function syncSchoolFlock(){
+ items.forEach((it,idx)=>{const el=document.getElementById('school_'+idx);if(!el)return;const required=flockRequired(it,'school_flock');if(required)el.checked=true;else if(el.disabled)el.checked=false;el.disabled=required;const hint=document.getElementById('schoolhint_'+idx);if(hint)hint.textContent=required?' (Pflicht)':'';currentPrice(it,idx);});
+ if(schoolMember()){cart.forEach(c=>{if(c.school_required&&!c.school_flock){c.school_flock=true;c.line+=4*c.qty;}});renderCart();}
+}
+document.getElementById('mannschaft').addEventListener('change',syncSchoolFlock);
 function flockSelected(item,key,id){const prefix={initials:'ini',badge:'badge',number:'num',school_flock:'school'}[key];return flockAvailable(item,key)&&(flockRequired(item,key)||!!document.getElementById(prefix+'_'+id)?.checked);}
 function flockLock(item,key){return flockRequired(item,key)?'checked disabled':'';}
 function flockHint(item,key){return flockRequired(item,key)?' (Pflicht)':'';}
@@ -302,7 +311,7 @@ function renderProducts() {
         ${it.initials ? `<label class="optline"><input type="checkbox" id="ini_${idx}" ${flockLock(it,'initials')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Initialen +3,50 €${flockHint(it,'initials')}</label><input id="initxt_${idx}" placeholder="z.B. BM">` : ''}
         ${it.badge ? `<label class="optline"><input type="checkbox" id="badge_${idx}" ${flockLock(it,'badge')} onchange="currentPrice(items[${idx}],${idx})"> Wappen +4,50 €${flockHint(it,'badge')}</label>` : ''}
         ${it.number ? `<label class="optline"><input type="checkbox" id="num_${idx}" ${flockLock(it,'number')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Rückenziffer +3,50 €${flockHint(it,'number')}</label><input id="numtxt_${idx}" placeholder="z.B. 10">` : ''}
-        ${flockAvailable(it,'school_flock') ? `<label class="optline"><input type="checkbox" id="school_${idx}" ${flockLock(it,'school_flock')} onchange="currentPrice(items[${idx}],${idx})"> Flock Fußballschule (Rücken) +4,00 €${flockHint(it,'school_flock')}</label>` : ''}
+        ${flockAvailable(it,'school_flock') ? `<label class="optline"><input type="checkbox" id="school_${idx}" ${flockLock(it,'school_flock')} onchange="currentPrice(items[${idx}],${idx})"> Flock Fußballschule (Rücken) +4,00 €<span id="schoolhint_${idx}">${flockHint(it,'school_flock')}</span></label>` : ''}
       </div>
       <button class="add" onclick="addToCart(${idx})">In den Warenkorb</button>
     </div>`
@@ -378,6 +387,7 @@ function addToCart(idx) {
     initialsRequired: !!iniChecked,
     badge: !!badge,
     school_flock: schoolFlock,
+    school_required: flockAvailable(it,'school_flock') && !!it.school_flock_required,
     number: numChecked ? numField.value.trim() : '',
     numberRequired: !!numChecked,
     line
@@ -446,6 +456,7 @@ function resetOrderFormAfterSuccess() {
   });
   const mannschaft = document.getElementById('mannschaft');
   if (mannschaft && mannschaft.options.length) mannschaft.selectedIndex = 0;
+  syncSchoolFlock();
   renderCart();
 }
 
