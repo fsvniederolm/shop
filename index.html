@@ -264,10 +264,17 @@ function shoeCalc(v) {
 const isFootballSchool = value => String(value||'').trim().toLowerCase().replace(/ß/g,'ss') === 'fussballschule';
 function flockAvailable(item,key){return key==='school_flock'?isFootballSchool(item.rubrik)&&item.school_flock!==false:!!item[key];}
 function schoolMember(){return isFootballSchool(document.getElementById('mannschaft')?.value);}
-function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required']&&(key!=='school_flock'||isFootballSchool(activeRubrik)||schoolMember());}
+function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required']&&(!isFootballSchool(item.rubrik)||isFootballSchool(activeRubrik)||schoolMember());}
 function syncSchoolFlock(){
- items.forEach((it,idx)=>{const el=document.getElementById('school_'+idx);if(!el)return;const required=flockRequired(it,'school_flock');if(required)el.checked=true;else if(el.disabled)el.checked=false;el.disabled=required;const hint=document.getElementById('schoolhint_'+idx);if(hint)hint.textContent=required?' (Pflicht)':'';currentPrice(it,idx);});
- if(schoolMember()){cart.forEach(c=>{if(c.school_required&&!c.school_flock){c.school_flock=true;c.line+=4*c.qty;}});renderCart();}
+ items.forEach((it,idx)=>{
+  for(const [key,prefix] of Object.entries({initials:'ini',badge:'badge',number:'num',school_flock:'school'})){
+   const el=document.getElementById(prefix+'_'+idx);if(!el)continue;
+   const required=flockRequired(it,key);if(required)el.checked=true;else if(el.disabled)el.checked=false;el.disabled=required;
+   const hint=document.getElementById(prefix+'hint_'+idx);if(hint)hint.textContent=required?' (Pflicht)':'';
+  }
+  updateRequiredCustomizationFields(idx);currentPrice(it,idx);
+ });
+ if(schoolMember()){cart.forEach(c=>{if(c.school_required&&!c.school_flock){c.school_flock=true;c.line+=4*c.qty;}if(c.school_badge_required&&!c.badge){c.badge=true;c.line+=4.5*c.qty;}});renderCart();}
 }
 document.getElementById('mannschaft').addEventListener('change',syncSchoolFlock);
 function flockSelected(item,key,id){const prefix={initials:'ini',badge:'badge',number:'num',school_flock:'school'}[key];return flockAvailable(item,key)&&(flockRequired(item,key)||!!document.getElementById(prefix+'_'+id)?.checked);}
@@ -308,9 +315,9 @@ function renderProducts() {
       <div>Aktueller Preis: <span class="price" id="price_${idx}">${euro(it.child)}</span></div>
       <div class="row"><div>${sizeInput}</div><div><label>Menge</label><input id="qty_${idx}" type="number" value="1" min="1" oninput="currentPrice(items[${idx}],${idx})"></div></div>
       <div class="opts">
-        ${it.initials ? `<label class="optline"><input type="checkbox" id="ini_${idx}" ${flockLock(it,'initials')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Initialen +3,50 €${flockHint(it,'initials')}</label><input id="initxt_${idx}" placeholder="z.B. BM">` : ''}
-        ${it.badge ? `<label class="optline"><input type="checkbox" id="badge_${idx}" ${flockLock(it,'badge')} onchange="currentPrice(items[${idx}],${idx})"> Wappen +4,50 €${flockHint(it,'badge')}</label>` : ''}
-        ${it.number ? `<label class="optline"><input type="checkbox" id="num_${idx}" ${flockLock(it,'number')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Rückenziffer +3,50 €${flockHint(it,'number')}</label><input id="numtxt_${idx}" placeholder="z.B. 10">` : ''}
+        ${it.initials ? `<label class="optline"><input type="checkbox" id="ini_${idx}" ${flockLock(it,'initials')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Initialen +3,50 €<span id="inihint_${idx}">${flockHint(it,'initials')}</span></label><input id="initxt_${idx}" placeholder="z.B. BM">` : ''}
+        ${it.badge ? `<label class="optline"><input type="checkbox" id="badge_${idx}" ${flockLock(it,'badge')} onchange="currentPrice(items[${idx}],${idx})"> Wappen +4,50 €<span id="badgehint_${idx}">${flockHint(it,'badge')}</span></label>` : ''}
+        ${it.number ? `<label class="optline"><input type="checkbox" id="num_${idx}" ${flockLock(it,'number')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Rückenziffer +3,50 €<span id="numhint_${idx}">${flockHint(it,'number')}</span></label><input id="numtxt_${idx}" placeholder="z.B. 10">` : ''}
         ${flockAvailable(it,'school_flock') ? `<label class="optline"><input type="checkbox" id="school_${idx}" ${flockLock(it,'school_flock')} onchange="currentPrice(items[${idx}],${idx})"> Flock Fußballschule (Rücken) +4,00 €<span id="schoolhint_${idx}">${flockHint(it,'school_flock')}</span></label>` : ''}
       </div>
       <button class="add" onclick="addToCart(${idx})">In den Warenkorb</button>
@@ -387,6 +394,7 @@ function addToCart(idx) {
     initialsRequired: !!iniChecked,
     badge: !!badge,
     school_flock: schoolFlock,
+    school_badge_required: isFootballSchool(it.rubrik) && flockAvailable(it,'badge') && !!it.badge_required,
     school_required: flockAvailable(it,'school_flock') && !!it.school_flock_required,
     number: numChecked ? numField.value.trim() : '',
     numberRequired: !!numChecked,
