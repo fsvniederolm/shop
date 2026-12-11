@@ -210,7 +210,8 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_omPVDjNvHQ5SULxKhJQqUA_-rCJ0PL3
 <script>
 let items = [];
 let rubriken = ['Alle Artikel'];
-function artikelRubrik(idx){return items[idx].rubrik;}
+function memberships(p){return p.category_names?.length?p.category_names:[p.rubrik];}
+function rank(p,r){return r==='Alle Artikel'?p.all_position:(p.category_positions?.[r]??p.position);}
 function catalogEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function loadCatalog(){
  const root=document.getElementById('products');root.textContent='Artikel werden geladen …';
@@ -224,7 +225,9 @@ let activeRubrik = "Alle Artikel";
 function filterRubrik(rubrik) {
   activeRubrik = rubrik;
   document.querySelectorAll('#products .card').forEach(card => {
-    card.hidden = rubrik !== 'Alle Artikel' && card.dataset.rubrik !== rubrik;
+    const p=items[Number(card.dataset.idx)];
+    card.hidden = rubrik !== 'Alle Artikel' && !memberships(p).includes(rubrik);
+    card.style.order=String(rank(p,rubrik)??0);
     card.style.display = card.hidden ? 'none' : '';
   });
   document.querySelectorAll('.category-filter').forEach(button => {
@@ -262,9 +265,9 @@ function shoeCalc(v) {
   return '43-46';
 }
 const isFootballSchool = value => String(value||'').trim().toLowerCase().replace(/ß/g,'ss') === 'fussballschule';
-function flockAvailable(item,key){return key==='school_flock'?isFootballSchool(item.rubrik)&&item.school_flock!==false:!!item[key];}
+function flockAvailable(item,key){return key==='school_flock'?memberships(item).some(isFootballSchool)&&item.school_flock!==false:!!item[key];}
 function schoolMember(){return isFootballSchool(document.getElementById('mannschaft')?.value);}
-function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required']&&(!isFootballSchool(item.rubrik)||isFootballSchool(activeRubrik)||schoolMember());}
+function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required']&&(!memberships(item).some(isFootballSchool)||isFootballSchool(activeRubrik));}
 function syncSchoolFlock(){
  items.forEach((it,idx)=>{
   for(const [key,prefix] of Object.entries({initials:'ini',badge:'badge',number:'num',school_flock:'school'})){
@@ -274,9 +277,9 @@ function syncSchoolFlock(){
   }
   updateRequiredCustomizationFields(idx);currentPrice(it,idx);
  });
- if(schoolMember()){cart.forEach(c=>{if(c.school_required&&!c.school_flock){c.school_flock=true;c.line+=4*c.qty;}if(c.school_badge_required&&!c.badge){c.badge=true;c.line+=4.5*c.qty;}});renderCart();}
+
 }
-document.getElementById('mannschaft').addEventListener('change',syncSchoolFlock);
+
 function flockSelected(item,key,id){const prefix={initials:'ini',badge:'badge',number:'num',school_flock:'school'}[key];return flockAvailable(item,key)&&(flockRequired(item,key)||!!document.getElementById(prefix+'_'+id)?.checked);}
 function flockLock(item,key){return flockRequired(item,key)?'checked disabled':'';}
 function flockHint(item,key){return flockRequired(item,key)?' (Pflicht)':'';}
@@ -305,8 +308,9 @@ function renderProducts() {
     const sizeInput = it.category === 'Schuhgröße' 
       ? `<label>Schuhgröße</label><input id="shoe_${idx}" placeholder="z.B. 34" oninput="currentPrice(items[${idx}],${idx})"><div class="small" id="shoeres_${idx}">Schuhgröße eingeben</div>`
       : `<label>Größe</label><select id="size_${idx}" onchange="currentPrice(items[${idx}],${idx})">${it.sizes.map(s=>`<option>${catalogEsc(s)}</option>`).join('')}</select>`;
-    return `<div class="card" data-rubrik="${catalogEsc(artikelRubrik(idx))}">
-      <div class="imgbox">
+    return `<div class="card" data-idx="${idx}">
+      <div class="imgbox" style="position:relative">
+        ${it.new_since && Date.now()>=Date.parse(it.new_since) && Date.now()-Date.parse(it.new_since)<28*86400000 ? '<span style="position:absolute;top:8px;left:8px;background:#d30613;color:white;padding:6px 12px;border-radius:5px;font-weight:bold;z-index:1">NEU</span>' : ''}
         <img src="${catalogEsc(it.image)}" alt="${catalogEsc(it.name)}" onerror="this.style.display='none'; this.parentElement.querySelector('.placeholder').style.display='block';">
         <span class="placeholder">Artikelbild fehlt<br><span class="small">${catalogEsc(it.image || 'kein Bild hinterlegt')}</span></span>
       </div>
