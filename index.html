@@ -217,7 +217,7 @@ async function loadCatalog(){
  try {const headers={apikey:SUPABASE_PUBLISHABLE_KEY,Authorization:`Bearer ${SUPABASE_PUBLISHABLE_KEY}`};
  const responses=await Promise.all(['shop_products?active=eq.true&select=*&order=position,id','shop_categories?select=*&order=position,name'].map(path=>fetch(`${SUPABASE_URL}/rest/v1/${path}`,{headers,cache:'no-store'})));
  if(responses.some(r=>!r.ok))throw Error('Katalog nicht verfügbar');
- const [products,categories]=await Promise.all(responses.map(r=>r.json()));items=products.map(p=>({...p,child:Number(p.child),adult:Number(p.adult)}));rubriken=['Alle Artikel',...categories.map(c=>c.name)];renderProducts();renderRubriken();
+ const [products,categories]=await Promise.all(responses.map(r=>r.json()));const categoryRank=new Map(categories.map((c,i)=>[c.name,i]));products.sort((a,b)=>(categoryRank.get(a.rubrik)??999999)-(categoryRank.get(b.rubrik)??999999)||a.position-b.position||a.id.localeCompare(b.id));items=products.map(p=>({...p,child:Number(p.child),adult:Number(p.adult)}));rubriken=['Alle Artikel',...categories.map(c=>c.name)];renderProducts();renderRubriken();
  }catch(e){root.textContent='Artikel konnten nicht geladen werden. Bitte Seite neu laden.';console.error(e);}
 }
 function filterRubrik(rubrik) {
