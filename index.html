@@ -226,7 +226,7 @@ function filterRubrik(rubrik) {
   activeRubrik = rubrik;
   document.querySelectorAll('#products .card').forEach(card => {
     const p=items[Number(card.dataset.idx)];
-    card.hidden = rubrik !== 'Alle Artikel' && !memberships(p).includes(rubrik);
+    card.hidden = !canBuyInRubrik(p,rubrik) || (rubrik !== 'Alle Artikel' && !memberships(p).includes(rubrik));
     card.style.order=String(rank(p,rubrik)??0);
     card.style.display = card.hidden ? 'none' : '';
   });
@@ -267,6 +267,7 @@ function shoeCalc(v) {
 const isFootballSchool = value => String(value||'').trim().toLowerCase().replace(/ß/g,'ss') === 'fussballschule';
 function schoolFlockConfigured(item){return memberships(item).some(isFootballSchool)&&item.school_flock!==false;}
 function flockAvailable(item,key){return key==='school_flock'?schoolFlockConfigured(item)&&isFootballSchool(activeRubrik):!!item[key];}
+function canBuyInRubrik(item,rubrik){return !schoolMember() || !memberships(item).some(isFootballSchool) || isFootballSchool(rubrik);}
 function schoolMember(){return isFootballSchool(document.getElementById('mannschaft')?.value);}
 function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required']&&(!memberships(item).some(isFootballSchool)||isFootballSchool(activeRubrik));}
 function syncSchoolFlock(){
@@ -355,6 +356,7 @@ function updateRequiredCustomizationFields(idx) {
 
 function addToCart(idx) {
   const it = items[idx];
+  if (!canBuyInRubrik(it,activeRubrik)) { alert('Bitte diesen Artikel über die Kategorie Fußballschule bestellen.'); return; }
 
   const iniChecked = flockSelected(items[idx],'initials',idx);
   const numChecked = flockSelected(items[idx],'number',idx);
@@ -392,6 +394,8 @@ function addToCart(idx) {
 
   cart.push({
     name: it.name,
+    school_article: memberships(it).some(isFootballSchool),
+    school_context: isFootballSchool(activeRubrik),
     article_number: selectedArticleNumber(it, size),
     qty,
     size,
@@ -418,7 +422,7 @@ function renderCart() {
       <b>${c.qty}× ${catalogEsc(c.name)}</b>${c.article_number ? `<br>Art.-Nr. ${catalogEsc(c.article_number)}` : ''}<br>
       Größe: ${c.resolved || c.size || '-'} ${c.shoe ? '(Schuhgröße '+c.shoe+')' : ''}<br>
       ${c.initials ? 'Initialen: '+c.initials+'<br>' : ''}${c.badge ? 'Wappen: Ja<br>' : ''}${c.number ? 'Rückenziffer: '+c.number+'<br>' : ''}${c.school_flock ? 'Flock Fußballschule (Rücken)<br>' : ''}
-      <b>${euro(c.line)}</b> <button onclick="cart.splice(${i},1);renderCart()">Entfernen</button>
+      ${schoolMember() && c.school_article && !c.school_context ? '<div style="color:#b00020;font-weight:bold">Bitte entfernen und über Fußballschule erneut hinzufügen.</div>' : ''}<b>${euro(c.line)}</b> <button onclick="cart.splice(${i},1);renderCart()">Entfernen</button>
     </div>`).join('');
   }
   const sum = cart.reduce((a,c)=>a+c.line,0);
@@ -471,10 +475,17 @@ function resetOrderFormAfterSuccess() {
   });
   const mannschaft = document.getElementById('mannschaft');
   if (mannschaft && mannschaft.options.length) mannschaft.selectedIndex = 0;
-  syncSchoolFlock();
+  filterRubrik(activeRubrik);
   renderCart();
 }
 
+document.getElementById('mannschaft').addEventListener('change',()=>{
+  filterRubrik(activeRubrik);
+  if(schoolMember() && cart.some(c=>c.school_article&&!c.school_context)){
+    alert('Fußballschulartikel aus anderen Rubriken müssen entfernt und über die Kategorie Fußballschule erneut hinzugefügt werden.');
+  }
+  renderCart();
+});
 ['vorname','nachname'].forEach(id=>document.addEventListener('input', e=>renderCart()));
 function getCustomerData() {
   return {
@@ -609,6 +620,7 @@ async function sendEmail(templateId, params) {
 
 function validateCartCustomizations() {
   for (const c of cart) {
+    if (schoolMember() && c.school_article && !c.school_context) { alert('Bitte '+c.name+' aus dem Warenkorb entfernen und über die Kategorie Fußballschule erneut hinzufügen.'); return false; }
     if (c.initials !== undefined && c.initials === null) c.initials = "";
     if (c.number !== undefined && c.number === null) c.number = "";
 
