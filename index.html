@@ -258,6 +258,12 @@ function shoeCalc(v) {
   if(n <= 42) return '39-42';
   return '43-46';
 }
+const isFootballSchool = value => String(value||'').trim().toLowerCase().replace(/ß/g,'ss') === 'fussballschule';
+function flockAvailable(item,key){return key==='school_flock'?isFootballSchool(item.rubrik)&&item.school_flock!==false:!!item[key];}
+function flockRequired(item,key){return flockAvailable(item,key)&&!!item[key+'_required'];}
+function flockSelected(item,key,id){const prefix={initials:'ini',badge:'badge',number:'num',school_flock:'school'}[key];return flockAvailable(item,key)&&(flockRequired(item,key)||!!document.getElementById(prefix+'_'+id)?.checked);}
+function flockLock(item,key){return flockRequired(item,key)?'checked disabled':'';}
+function flockHint(item,key){return flockRequired(item,key)?' (Pflicht)':'';}
 function currentPrice(item, id) {
   const sizeEl = document.getElementById('size_'+id);
   const shoeEl = document.getElementById('shoe_'+id);
@@ -268,10 +274,10 @@ function currentPrice(item, id) {
   const articleEl = document.getElementById('article_'+id);
   const articleNumber = selectedArticleNumber(item, size);
   if(articleEl) { articleEl.textContent = articleNumber ? 'Art.-Nr. '+articleNumber : ''; articleEl.hidden = !articleNumber; }
-  const ini = document.getElementById('ini_'+id)?.checked ? 3.5 : 0;
-  const badge = document.getElementById('badge_'+id)?.checked ? 4.5 : 0;
-  const num = document.getElementById('num_'+id)?.checked ? 3.5 : 0;
-  const unitPrice = base + ini + badge + num;
+  const ini = flockSelected(item,'initials',id) ? 3.5 : 0;
+  const badge = flockSelected(item,'badge',id) ? 4.5 : 0;
+  const num = flockSelected(item,'number',id) ? 3.5 : 0;
+  const unitPrice = base + ini + badge + num + (flockSelected(item,'school_flock',id)?4:0);
   const totalPrice = unitPrice * qty;
   document.getElementById('price_'+id).textContent = qty > 1 ? `${euro(totalPrice)} (${qty} × ${euro(unitPrice)})` : euro(unitPrice);
   if(shoeEl) document.getElementById('shoeres_'+id).textContent = shoeCalc(shoeEl.value) ? 'Ermittelte Größe: '+shoeCalc(shoeEl.value) : 'Schuhgröße eingeben';
@@ -293,19 +299,20 @@ function renderProducts() {
       <div>Aktueller Preis: <span class="price" id="price_${idx}">${euro(it.child)}</span></div>
       <div class="row"><div>${sizeInput}</div><div><label>Menge</label><input id="qty_${idx}" type="number" value="1" min="1" oninput="currentPrice(items[${idx}],${idx})"></div></div>
       <div class="opts">
-        ${it.initials ? `<label class="optline"><input type="checkbox" id="ini_${idx}" onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Initialen +3,50 €</label><input id="initxt_${idx}" placeholder="z.B. BM">` : ''}
-        ${it.badge ? `<label class="optline"><input type="checkbox" id="badge_${idx}" onchange="currentPrice(items[${idx}],${idx})"> Wappen +4,50 €</label>` : ''}
-        ${it.number ? `<label class="optline"><input type="checkbox" id="num_${idx}" onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Rückenziffer +3,50 €</label><input id="numtxt_${idx}" placeholder="z.B. 10">` : ''}
+        ${it.initials ? `<label class="optline"><input type="checkbox" id="ini_${idx}" ${flockLock(it,'initials')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Initialen +3,50 €${flockHint(it,'initials')}</label><input id="initxt_${idx}" placeholder="z.B. BM">` : ''}
+        ${it.badge ? `<label class="optline"><input type="checkbox" id="badge_${idx}" ${flockLock(it,'badge')} onchange="currentPrice(items[${idx}],${idx})"> Wappen +4,50 €${flockHint(it,'badge')}</label>` : ''}
+        ${it.number ? `<label class="optline"><input type="checkbox" id="num_${idx}" ${flockLock(it,'number')} onchange="updateRequiredCustomizationFields(${idx});currentPrice(items[${idx}],${idx})"> Rückenziffer +3,50 €${flockHint(it,'number')}</label><input id="numtxt_${idx}" placeholder="z.B. 10">` : ''}
+        ${flockAvailable(it,'school_flock') ? `<label class="optline"><input type="checkbox" id="school_${idx}" ${flockLock(it,'school_flock')} onchange="currentPrice(items[${idx}],${idx})"> Flock Fußballschule (Rücken) +4,00 €${flockHint(it,'school_flock')}</label>` : ''}
       </div>
       <button class="add" onclick="addToCart(${idx})">In den Warenkorb</button>
     </div>`
   }).join('');
-  items.forEach((it, idx)=>currentPrice(it, idx));
+  items.forEach((it, idx)=>{updateRequiredCustomizationFields(idx);currentPrice(it, idx);});
 }
 
 function updateRequiredCustomizationFields(idx) {
-  const iniChecked = document.getElementById('ini_'+idx)?.checked;
-  const numChecked = document.getElementById('num_'+idx)?.checked;
+  const iniChecked = flockSelected(items[idx],'initials',idx);
+  const numChecked = flockSelected(items[idx],'number',idx);
   const iniField = document.getElementById('initxt_'+idx);
   const numField = document.getElementById('numtxt_'+idx);
 
@@ -326,8 +333,8 @@ function updateRequiredCustomizationFields(idx) {
 function addToCart(idx) {
   const it = items[idx];
 
-  const iniChecked = document.getElementById('ini_'+idx)?.checked;
-  const numChecked = document.getElementById('num_'+idx)?.checked;
+  const iniChecked = flockSelected(items[idx],'initials',idx);
+  const numChecked = flockSelected(items[idx],'number',idx);
   const iniField = document.getElementById('initxt_'+idx);
   const numField = document.getElementById('numtxt_'+idx);
 
@@ -355,9 +362,10 @@ function addToCart(idx) {
   const resolved = it.category === 'Schuhgröße' ? shoeCalc(shoe) : size;
   const base = isChildSize(size) ? it.child : it.adult;
   const ini = iniChecked ? 3.5 : 0;
-  const badge = document.getElementById('badge_'+idx)?.checked ? 4.5 : 0;
+  const badge = flockSelected(it,'badge',idx) ? 4.5 : 0;
   const num = numChecked ? 3.5 : 0;
-  const line = (base + ini + badge + num) * qty;
+  const schoolFlock = flockSelected(it,'school_flock',idx);
+  const line = (base + ini + badge + num + (schoolFlock?4:0)) * qty;
 
   cart.push({
     name: it.name,
@@ -369,6 +377,7 @@ function addToCart(idx) {
     initials: iniChecked ? iniField.value.trim() : '',
     initialsRequired: !!iniChecked,
     badge: !!badge,
+    school_flock: schoolFlock,
     number: numChecked ? numField.value.trim() : '',
     numberRequired: !!numChecked,
     line
@@ -383,7 +392,7 @@ function renderCart() {
     list.innerHTML = cart.map((c,i)=>`<div class="cart-item">
       <b>${c.qty}× ${catalogEsc(c.name)}</b>${c.article_number ? `<br>Art.-Nr. ${catalogEsc(c.article_number)}` : ''}<br>
       Größe: ${c.resolved || c.size || '-'} ${c.shoe ? '(Schuhgröße '+c.shoe+')' : ''}<br>
-      ${c.initials ? 'Initialen: '+c.initials+'<br>' : ''}${c.badge ? 'Wappen: Ja<br>' : ''}${c.number ? 'Rückenziffer: '+c.number+'<br>' : ''}
+      ${c.initials ? 'Initialen: '+c.initials+'<br>' : ''}${c.badge ? 'Wappen: Ja<br>' : ''}${c.number ? 'Rückenziffer: '+c.number+'<br>' : ''}${c.school_flock ? 'Flock Fußballschule (Rücken)<br>' : ''}
       <b>${euro(c.line)}</b> <button onclick="cart.splice(${i},1);renderCart()">Entfernen</button>
     </div>`).join('');
   }
@@ -476,6 +485,7 @@ function buildOrderText(orderId, customer, sum) {
     const extras = [];
     if (c.initials) extras.push(`Initialen: ${c.initials}`);
     if (c.badge) extras.push('Wappen');
+    if (c.school_flock) extras.push('Flock Fußballschule (Rücken)');
     if (c.number) extras.push(`Rückennummer: ${c.number}`);
     const extrasText = extras.length ? ` | Veredelung: ${extras.join(', ')}` : '';
     const sizeText = c.resolved || c.size || '-';
