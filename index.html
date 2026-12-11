@@ -248,6 +248,7 @@ function renderRubriken() {
 const cart = [];
 function euro(n) { return Number(n).toLocaleString('de-DE', {style:'currency', currency:'EUR'}); }
 function isChildSize(size) { return ['116','128','140','152','164','OSFY'].includes(size); }
+function selectedArticleNumber(item, size) { return (isChildSize(size) ? String(item.article_number_child || '').trim() : '') || String(item.article_number || '').trim(); }
 function shoeCalc(v) {
   const n = parseInt(v || '0', 10);
   if(!n) return '';
@@ -264,6 +265,9 @@ function currentPrice(item, id) {
   const size = sizeEl ? sizeEl.value : '';
   const qty = Math.max(1, parseInt(qtyEl?.value || '1', 10));
   const base = isChildSize(size) ? item.child : item.adult;
+  const articleEl = document.getElementById('article_'+id);
+  const articleNumber = selectedArticleNumber(item, size);
+  if(articleEl) { articleEl.textContent = articleNumber ? 'Art.-Nr. '+articleNumber : ''; articleEl.hidden = !articleNumber; }
   const ini = document.getElementById('ini_'+id)?.checked ? 3.5 : 0;
   const badge = document.getElementById('badge_'+id)?.checked ? 4.5 : 0;
   const num = document.getElementById('num_'+id)?.checked ? 3.5 : 0;
@@ -284,7 +288,7 @@ function renderProducts() {
         <img src="${catalogEsc(it.image)}" alt="${catalogEsc(it.name)}" onerror="this.style.display='none'; this.parentElement.querySelector('.placeholder').style.display='block';">
         <span class="placeholder">Artikelbild fehlt<br><span class="small">${catalogEsc(it.image || 'kein Bild hinterlegt')}</span></span>
       </div>
-      <h3>${catalogEsc(it.name)}</h3>${it.article_number ? `<div class="small">Art.-Nr. ${catalogEsc(it.article_number)}</div>` : ''}
+      <h3>${catalogEsc(it.name)}</h3><div class="small" id="article_${idx}" hidden></div>
       <div><span class="badge">${catalogEsc(it.category)}</span></div>
       <div>Aktueller Preis: <span class="price" id="price_${idx}">${euro(it.child)}</span></div>
       <div class="row"><div>${sizeInput}</div><div><label>Menge</label><input id="qty_${idx}" type="number" value="1" min="1" oninput="currentPrice(items[${idx}],${idx})"></div></div>
@@ -357,7 +361,7 @@ function addToCart(idx) {
 
   cart.push({
     name: it.name,
-    article_number: it.article_number,
+    article_number: selectedArticleNumber(it, size),
     qty,
     size,
     shoe,
